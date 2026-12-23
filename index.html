@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Port emission monitor</title>
+<meta name="claude:search" content="Interactive prototype of a port emission monitoring system for Chattogram, Bangladesh. A nautical-chart map tracks simulated ships from the outer anchorage to the Karnaphuli berths, estimates CO₂, SOx and NOx, finds pollution hotspots, flags unusual ships, writes a report per ship and tests reduction measures. A ship tracking and air emission dashboard with live simulation controls.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&family=Barlow:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b3d5c">
+<link rel="apple-touch-icon" href="icon-192.png">
+</head>
+<body>
+<header>
+  <div class="top">
+    <div class="brand"><h1>Port emission monitor</h1><p>Chattogram, outer anchorage to the Karnaphuli berths</p></div>
+    <div class="clock"><b id="clk"></b><span>simulated port time</span></div>
+    <div class="seg" id="speed" role="group" aria-label="Simulation speed"></div>
+  </div>
+  <nav id="tabs" aria-label="Dashboard sections"></nav>
+  <p class="notice"><b>Simulated data.</b> Ships, movements and declarations are invented. Emission figures are calculated estimates, not sensor measurements.</p>
+</header>
+
+<main id="main">
+  <section id="mapwrap" aria-label="Map of the port approaches">
+    <div id="map"></div>
+    <div class="over tl"><div class="seg" id="pol" role="group" aria-label="Pollutant shown"></div></div>
+    <div class="over tr" id="layers"></div>
+    <div class="over bl" id="legend"></div>
+  </section>
+
+  <section class="side" id="p-live">
+    <div id="live-kpi"></div>
+    <div id="live-card"></div>
+    <div class="filters">
+      <label class="grow">Find a ship<input id="q" type="search" placeholder="Name, type or cargo" autocomplete="off"></label>
+      <label>Type<select id="ftype"></select></label>
+      <label>Sort by<select id="fsort"><option value="q">Emission rate</option><option value="n">Name</option><option value="v">Speed</option><option value="p">Location</option></select></label>
+    </div>
+    <div id="live-list"></div>
+  </section>
+
+  <section class="side" id="p-emissions">
+    <div id="em-live"></div>
+    <h3>Environmental and economic impact</h3>
+    <div id="em-impact"></div>
+    <details id="assume"><summary>Change the prices and factors</summary><form id="aform"></form><button class="btn" id="areset" type="button">Restore defaults</button></details>
+    <details><summary>How the estimates are made, with sources</summary>
+      <p>Emissions = engine power × hours × emission factor. The system takes speed and position from AIS and radar, and ship size, age, engine and fuel from a register and the pre-arrival declaration. In this prototype all of those inputs are simulated.</p>
+      <ul>
+        <li>Main engine power follows the cube of speed over design speed, held between 2% and 95% of rated power.</li>
+        <li>Generator and boiler power by ship class and phase, CO₂ and NOx factors, and the low-load NOx correction come from the <a href="https://theicct.org/sites/default/files/Global-shipping-GHG-emissions-2013-2015_Methodology_17102017_vF.pdf">ICCT global shipping methodology, 2017</a>. Its tables do not list small coastal lighters, so those loads are an assumption.</li>
+        <li>Fuel use is CO₂ divided by 3.114 for fuel oil or 3.206 for gas oil. SOx is fuel × sulphur share × 2 × 0.978, with 0.50% sulphur for VLSFO and 0.10% for gas oil.</li>
+        <li>Damage costs start from the central EU values in the <a href="https://cedelft.eu/wp-content/uploads/sites/2/2021/04/CE_Delft_7N54_Environmental_Prices_Handbook_EU28_version_Def_VS2020.pdf">CE Delft Environmental Prices Handbook</a> (NOx €14.80, SO₂ €11.50 per kg). They are scaled to 20% for Bangladesh, which is an assumption about lower income levels. A local health study should replace it.</li>
+        <li>The carbon price of $63 per tonne is the low end of the 2030 range quoted in the <a href="https://openknowledge.worldbank.org/server/api/core/bitstreams/d14ff4b1-823f-4d70-927c-456449772089/content">World Bank State and Trends of Carbon Pricing 2024</a>.</li>
+        <li>Fuel prices are the <a href="https://shipandbunker.com/prices">Singapore prices for 21 December 2026</a>. The taka rate is from <a href="https://www.bb.org.bd/econdata/exchange_rate/exchange_rate_17_12_2026.pdf">Bangladesh Bank, 17 December 2026</a>. Grid carbon intensity (0.62 kg per kWh) and power price ($0.11 per kWh) are assumptions.</li>
+      </ul>
+      <p>Fine particles are left out, so health damage is understated. Before real use, the model needs checking against fuel records and stack or fence-line measurements.</p>
+    </details>
+  </section>
+
+  <section class="side" id="p-hotspots">
+    <div id="hs-live"></div>
+    <h3>Wind</h3>
+    <div class="wind">
+      <label>Blowing from <output id="wdo"></output><input id="wd" type="range" min="0" max="350" step="10"></label>
+      <label>Speed <output id="wso"></output><input id="ws" type="range" min="2" max="25" step="1"></label>
+    </div>
+    <div id="hs-rec"></div>
+  </section>
+
+  <section class="full" id="p-analysis">
+    <h2 id="ai-head"></h2>
+    <div class="two">
+      <div><h3>Ships that stand out from their peers</h3><div id="ai-scatter"></div><div id="ai-flags"></div></div>
+      <div>
+        <h3>Shift briefing</h3>
+        <div id="ai-brief" class="brief"></div>
+        <form id="askform" hidden><label for="ask">Ask Claude about the current picture</label><div class="askrow"><input id="ask" type="text" maxlength="300" placeholder="Which ship should we call first, and why?"><button class="btn pri" id="askgo">Ask</button><button class="btn" id="askbrief" type="button">Rewrite the briefing</button></div><p class="fine">Uses your own Claude account. Answers draw only on this page's simulated figures.</p></form>
+        <h3>AIS and radar matching</h3><div id="ai-fuse"></div>
+      </div>
+    </div>
+    <h3>What each method does, and where it stops</h3>
+    <div class="methods" id="ai-methods"></div>
+  </section>
+
+  <section class="full" id="p-reports">
+    <div class="rbar">
+      <label class="grow">Ship<select id="rship"></select></label>
+      <button class="btn" id="rprev" type="button">Previous</button><button class="btn" id="rnext" type="button">Next</button>
+      <button class="btn" id="rfresh" type="button">Update figures</button>
+      <button class="btn pri" id="rdl" type="button" hidden>Download report</button>
+      <button class="btn" id="rcsv" type="button" hidden>Download all ships (CSV)</button>
+      <button class="btn" id="rcopy" type="button">Copy as text</button>
+      <span id="rmsg" role="status"></span>
+    </div>
+    <article id="report"></article>
+  </section>
+
+  <section class="full" id="p-reduce">
+    <div id="rd-top"></div>
+    <div class="two wide">
+      <div><div class="hrow"><h3>Recommended actions</h3><div class="seg" id="rfilter" role="group" aria-label="Filter actions"></div></div><div id="rd-list"></div></div>
+      <div><h3>Berth order</h3><div id="rd-berth"></div></div>
+    </div>
+  </section>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="geo.js"></script>
+<script src="sim.js"></script>
+<script src="pwa.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
