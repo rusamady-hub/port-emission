@@ -225,7 +225,11 @@ function vEm() {
     const all = live.reduce((a, s) => a + fuelCost(R[s.id].fuel, R[s.id].f), 0) * 24, P = [1, 7, 30, 365];
     const row = (t, f) => `<tr><th style="text-align:left;padding:5px 6px">${t}</th>${P.map(d => `<td style="padding:5px 6px">${f(d)}</td>`).join('')}</tr>`;
     return `<tr><th></th><th>Day</th><th>Week</th><th>Month</th><th>Year</th></tr>` + row('CO₂, t', d => F0.format(day.co2 * d / 1000)) + row('SOx, t', d => F0.format(day.sox * d / 1000)) + row('NOx, t', d => F0.format(day.nox * d / 1000)) + row('Fuel cost, all ships', d => usd(all * d)) + row('Damage cost', d => usd(dm_ * d)) + row('Total cost', d => usd((all + dm_) * d)) + row('Total in taka', d => bdt((all + dm_) * d));
-  })()}</table></div><p class="fine">Projection: the present hourly rate held for 7, 30 or 365 days, using simulated ship data. These are not measured totals. Total cost is fuel plus damage.</p>`);
+  })()}</table></div><p class="fine">Projection: the present hourly rate held for 7, 30 or 365 days, using simulated ship data. These are not measured totals. Total cost is fuel plus damage.</p>
+  <h3>Each vessel: weekly, monthly and yearly</h3><div style="overflow:auto;max-height:420px"><table style="width:100%;border-collapse:collapse;text-align:right;white-space:nowrap"><tr><th style="text-align:left;padding:5px 6px">Vessel</th><th>CO₂ t/week</th><th>CO₂ t/month</th><th>CO₂ t/year</th><th>Cost/week</th><th>Cost/month</th><th>Cost/year</th></tr>${live.map(s => {
+    const r = R[s.id], d = { co2: r.co2 * 24, sox: r.sox * 24, nox: r.nox * 24 }, c = fuelCost(r.fuel, r.f) * 24 + damage(d);
+    return `<tr><th style="text-align:left;padding:5px 6px">${String(s.name || s.id).replace(/</g, '&lt;')}</th>${[7, 30, 365].map(n => `<td style="padding:5px 6px">${F0.format(d.co2 * n / 1000)}</td>`).join('')}${[7, 30, 365].map(n => `<td style="padding:5px 6px">${usd(c * n)}</td>`).join('')}</tr>`;
+  }).join('')}</table></div><p class="fine">Cost is fuel plus damage. This assumes each vessel keeps its present activity all the time, which a visiting ship would not.</p>`);
 }
 
 /* ---------- 3 hotspots ---------- */
